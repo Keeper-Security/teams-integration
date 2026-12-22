@@ -13,6 +13,8 @@ const path = require('path');
 const { MicrosoftAppCredentials, ConnectorClient } = require('botframework-connector');
 const { getConfig } = require('../config');
 const { createLogger } = require('./logger');
+const graphService = require('./graphService');
+const userDirectory = require('./userDirectory');
 
 const log = createLogger('ChannelService');
 
@@ -485,6 +487,20 @@ class ChannelService {
       const reference = extractConversationReference(activity);
       storeConversationReference(`user:${userId}`, reference);
       log.debug(`Captured user reference: ${userId}`);
+
+      // Index by email so PAM workflow can DM this user later (best effort, non-blocking)
+      const aadId = activity.from?.aadObjectId;
+      if (aadId && reference.conversation?.id && reference.serviceUrl) {
+        graphService.getUserEmail(aadId)
+          .then((email) => email && userDirectory.set(email, {
+            conversationId: reference.conversation.id,
+            serviceUrl: reference.serviceUrl,
+            aadObjectId: aadId,
+            teamsUserId: userId,
+            source: 'message',
+          }))
+          .catch(() => {});
+      }
     }
   }
 
@@ -818,6 +834,7 @@ module.exports = {
   getChannelService,
   storeConversationReference,
   getConversationReference,
+  getConnectorClient,
   extractConversationReference,
   isApprovalsChannel,
   isTeamsChannel,

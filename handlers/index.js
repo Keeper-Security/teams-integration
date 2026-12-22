@@ -6,6 +6,7 @@ const commandHandler = require('./commandHandler');
 const approvalHandler = require('./approvalHandler');
 const pedmHandler = require('./pedmHandler');
 const deviceHandler = require('./deviceHandler');
+const pamWorkflowHandler = require('./pamWorkflowHandler');
 
 module.exports = {
   // Command handler
@@ -37,6 +38,9 @@ module.exports = {
   handleCancelCreateForm: approvalHandler.handleCancelCreateForm,
   parseDuration: approvalHandler.parseDuration,
   
+  // PAM workflow handler
+  handlePamWorkflowAction: pamWorkflowHandler.handlePamWorkflowAction,
+
   // PEDM handler
   routePedmAction: pedmHandler.routePedmAction,
   handlePedmApproval: pedmHandler.handlePedmApproval,

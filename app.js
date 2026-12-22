@@ -12,7 +12,7 @@ const { ManagedIdentityCredential } = require("@azure/identity");
 
 const { getConfig } = require("./config");
 const handlers = require("./handlers");
-const { EpmPoller, DevicePoller } = require("./background");
+const { EpmPoller, DevicePoller, PamWorkflowPoller } = require("./background");
 const { initializeChannelService, getChannelService, isApprovalsChannel, createLogger } = require("./services");
 
 const log = createLogger('KeeperBot');
@@ -149,6 +149,7 @@ app.on("message", async (context) => {
       keeperServiceUrl: currentConfig.keeper.serviceUrl,
       pedmEnabled: currentConfig.pedm.enabled,
       deviceApprovalEnabled: currentConfig.deviceApproval.enabled,
+      workflowApprovalEnabled: currentConfig.workflowApproval.enabled,
     };
     await context.send(JSON.stringify(runtime, null, 2));
     return;
@@ -1173,6 +1174,10 @@ app.on("invoke", async (context) => {
           selfDestructDuration: data.selfDestructDuration,
         };
         
+        if (action.includes('pam_workflow')) {
+          return await handlers.handlePamWorkflowAction(context, data);
+        }
+
         if (action.includes('pedm')) {
           const resultCard = await handlers.routePedmAction(context, data);
           if (resultCard) {
@@ -1310,6 +1315,8 @@ app.on("cardAction", async (context) => {
       if (action.includes('record') || action.includes('folder') || action.includes('share')) {
         await handlers.routeApprovalAction(context, data);
         log.debug(`Action ${action} completed`);
+      } else if (action.includes('pam_workflow')) {
+        return await handlers.handlePamWorkflowAction(context, data);
       } else if (action.includes('pedm')) {
         const resultCard = await handlers.routePedmAction(context, data);
         if (resultCard) {
@@ -1345,6 +1352,7 @@ app.on("cardAction", async (context) => {
 // Initialize pollers (they will only start if enabled in config)
 let epmPoller = null;
 let devicePoller = null;
+let pamWorkflowPoller = null;
 
 const startPollers = () => {
   const currentConfig = getConfig();
@@ -1352,6 +1360,14 @@ const startPollers = () => {
     epmPoller = new EpmPoller(app);
     epmPoller.start();
     log.info('EPM poller initialized');
+  }
+
+  if (currentConfig.workflowApproval.enabled) {
+    pamWorkflowPoller = new PamWorkflowPoller(app);
+    pamWorkflowPoller.start();
+    log.info('PAM workflow poller initialized');
+  } else {
+    log.info('PAM workflow approvals are disabled (workflow_approval.enabled=false)');
   }
 
   if (currentConfig.deviceApproval.enabled) {
@@ -1365,6 +1381,7 @@ const startPollers = () => {
 const stopPollers = () => {
   if (epmPoller) epmPoller.stop();
   if (devicePoller) devicePoller.stop();
+  if (pamWorkflowPoller) pamWorkflowPoller.stop();
 };
 
 process.on('SIGINT', () => {

@@ -117,6 +117,21 @@ function buildConfig(ksmData = null) {
       pollingInterval: ((ksm.pedm?.pollingInterval || parseInt(process.env.EPM_POLL_INTERVAL)) || 120) * 1000,
     },
 
+    // ==================== PAM Workflow Approval Configuration ====================
+    workflowApproval: {
+      enabled: ksm.workflowApproval?.enabled ?? (process.env.WORKFLOW_APPROVAL_ENABLED === 'true'),
+      // Minimum 10s to protect Commander
+      pollingInterval: Math.max(
+        10,
+        (ksm.workflowApproval?.pollingInterval || parseInt(process.env.WORKFLOW_APPROVAL_POLL_INTERVAL)) || 120
+      ) * 1000,
+      serviceAccountEmail: ksm.workflowApproval?.serviceAccountEmail || process.env.WORKFLOW_SERVICE_ACCOUNT_EMAIL || null,
+      // Optional: Teams app catalog ID, used for proactive install via Graph
+      teamsAppCatalogId: ksm.workflowApproval?.teamsAppCatalogId || process.env.WORKFLOW_TEAMS_APP_CATALOG_ID || null,
+      // Try Graph proactive install for approvers who never messaged the bot
+      proactiveInstall: ksm.workflowApproval?.proactiveInstall ?? (process.env.WORKFLOW_PROACTIVE_INSTALL !== 'false'),
+    },
+
     // ==================== Device Approval Configuration ====================
     deviceApproval: {
       enabled: ksm.deviceApproval?.enabled ?? (process.env.DEVICE_APPROVAL_ENABLED === 'true'),

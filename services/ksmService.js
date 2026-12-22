@@ -328,6 +328,7 @@ async function fetchCredentialsFromKsm(ksmConfig, commanderRecordTitle, teamsRec
         const teamsConfig = {};
         const pedmConfig = {};
         const deviceApprovalConfig = {};
+        const workflowApprovalConfig = {};
         const notesJson = extractNotesJson(secret);
         
         // Extract Teams/Azure fields
@@ -367,6 +368,20 @@ async function fetchCredentialsFromKsm(ksmConfig, commanderRecordTitle, teamsRec
                               extractFieldValue(secret, 'device_approval_polling_interval') || 
                               extractFieldValue(secret, 'device-approval-polling-interval');
         
+        // Extract PAM Workflow Approval config
+        const wfEnabled = notesJson?.workflow_approval_enabled ??
+                         extractFieldValue(secret, 'workflow_approval_enabled') ??
+                         extractFieldValue(secret, 'workflow-approval-enabled');
+        const wfInterval = notesJson?.workflow_approval_polling_interval ||
+                          extractFieldValue(secret, 'workflow_approval_polling_interval') ||
+                          extractFieldValue(secret, 'workflow-approval-polling-interval');
+        const wfServiceEmail = notesJson?.workflow_service_account_email ||
+                              extractFieldValue(secret, 'workflow_service_account_email');
+        const wfCatalogId = notesJson?.workflow_teams_app_catalog_id ||
+                           extractFieldValue(secret, 'workflow_teams_app_catalog_id');
+        const wfProactive = notesJson?.workflow_proactive_install ??
+                           extractFieldValue(secret, 'workflow_proactive_install');
+
         // Build Teams config
         if (clientId) teamsConfig.clientId = clientId;
         if (clientSecret) teamsConfig.clientSecret = clientSecret;
@@ -383,6 +398,17 @@ async function fetchCredentialsFromKsm(ksmConfig, commanderRecordTitle, teamsRec
           pedmConfig.pollingInterval = parseInt(pedmInterval, 10) || 120;
         }
         
+        // Build PAM Workflow Approval config
+        if (wfEnabled !== null && wfEnabled !== undefined) {
+          workflowApprovalConfig.enabled = String(wfEnabled).toLowerCase() === 'true' || wfEnabled === true;
+        }
+        if (wfInterval) workflowApprovalConfig.pollingInterval = parseInt(wfInterval, 10) || 120;
+        if (wfServiceEmail) workflowApprovalConfig.serviceAccountEmail = wfServiceEmail;
+        if (wfCatalogId) workflowApprovalConfig.teamsAppCatalogId = wfCatalogId;
+        if (wfProactive !== null && wfProactive !== undefined) {
+          workflowApprovalConfig.proactiveInstall = String(wfProactive).toLowerCase() !== 'false';
+        }
+
         // Build Device Approval config
         if (deviceEnabled !== null && deviceEnabled !== undefined) {
           deviceApprovalConfig.enabled = String(deviceEnabled).toLowerCase() === 'true' || deviceEnabled === true;
@@ -408,6 +434,10 @@ async function fetchCredentialsFromKsm(ksmConfig, commanderRecordTitle, teamsRec
           configData.pedm = pedmConfig;
         }
         
+        if (Object.keys(workflowApprovalConfig).length > 0) {
+          configData.workflowApproval = workflowApprovalConfig;
+        }
+
         if (Object.keys(deviceApprovalConfig).length > 0) {
           configData.deviceApproval = deviceApprovalConfig;
         }

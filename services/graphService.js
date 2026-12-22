@@ -185,6 +185,78 @@ class GraphService {
     }
   }
 
+
+  // ==================== Proactive install helpers (PAM workflow) ====================
+
+  async _graphRequest(method, url, data = undefined) {
+    const token = await this.getAccessToken();
+    const res = await axios({
+      method,
+      url: url.startsWith('http') ? url : `https://graph.microsoft.com/v1.0${url}`,
+      data,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    });
+    return res.data;
+  }
+
+  /**
+   * Look up an AAD user by email/UPN. Needs User.Read.All (already required).
+   * @returns {Promise<{id:string, mail:string}|null>}
+   */
+  async getUserByEmail(email) {
+    if (!email) return null;
+    const safe = String(email).replace(/'/g, "''");
+    try {
+      const data = await this._graphRequest(
+        'get',
+        `/users?$filter=${encodeURIComponent(`mail eq '${safe}' or userPrincipalName eq '${safe}'`)}&$select=id,mail,userPrincipalName`
+      );
+      return data?.value?.[0] || null;
+    } catch (error) {
+      log.warn('getUserByEmail failed', error.response?.status || error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Resolve the Teams app catalog ID for this bot (needs AppCatalog.Read.All).
+   */
+  async findTeamsAppCatalogId(externalId) {
+    const data = await this._graphRequest(
+      'get',
+      `/appCatalogs/teamsApps?$filter=${encodeURIComponent(`externalId eq '${externalId}'`)}`
+    );
+    return data?.value?.[0]?.id || null;
+  }
+
+  /**
+   * Make sure the app is installed for the user and return the 1:1 chat id.
+   * Needs TeamsAppInstallation.ReadWriteForUser.All (or ReadWriteSelfForUser.All).
+   * Throws an error with .response.status (403 = permission not granted).
+   */
+  async ensurePersonalChat(aadObjectId, catalogAppId) {
+    const base = `/users/${aadObjectId}/teamwork/installedApps`;
+    let installId = null;
+    const existing = await this._graphRequest(
+      'get',
+      `${base}?$expand=teamsApp&$filter=${encodeURIComponent(`teamsApp/id eq '${catalogAppId}'`)}`
+    );
+    installId = existing?.value?.[0]?.id || null;
+    if (!installId) {
+      await this._graphRequest('post', base, {
+        'teamsApp@odata.bind': `https://graph.microsoft.com/v1.0/appCatalogs/teamsApps/${catalogAppId}`,
+      });
+      const after = await this._graphRequest(
+        'get',
+        `${base}?$expand=teamsApp&$filter=${encodeURIComponent(`teamsApp/id eq '${catalogAppId}'`)}`
+      );
+      installId = after?.value?.[0]?.id || null;
+    }
+    if (!installId) throw new Error('App installation not found after install');
+    const chat = await this._graphRequest('get', `${base}/${installId}/chat`);
+    return chat?.id || null;
+  }
+
   /**
    * Clear the token cache (useful when permissions are updated)
    * @param {string} tenantId - Optional tenant ID

@@ -6,6 +6,7 @@ const approvalCard = require('./approvalCard');
 const resultCard = require('./resultCard');
 const pedmCard = require('./pedmCard');
 const deviceCard = require('./deviceCard');
+const pamWorkflowCard = require('./pamWorkflowCard');
 module.exports = {
   // Approval request cards
   buildRecordApprovalCard: approvalCard.buildRecordApprovalCard,
@@ -52,6 +53,12 @@ module.exports = {
   buildPedmApprovedCard: pedmCard.buildPedmApprovedCard,
   buildPedmDeniedCard: pedmCard.buildPedmDeniedCard,
   
+  // PAM workflow cards
+  buildPamWorkflowApprovalCard: pamWorkflowCard.buildPamWorkflowApprovalCard,
+  buildPamWorkflowStatusCard: pamWorkflowCard.buildPamWorkflowStatusCard,
+  buildPamWorkflowRequesterCard: pamWorkflowCard.buildPamWorkflowRequesterCard,
+  buildPamWorkflowDisabledCard: pamWorkflowCard.buildPamWorkflowDisabledCard,
+
   // Device approval cards
   buildDeviceApprovalCard: deviceCard.buildDeviceApprovalCard,
   buildDeviceApprovedCard: deviceCard.buildDeviceApprovedCard,

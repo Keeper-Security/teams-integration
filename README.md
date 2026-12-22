@@ -596,6 +596,11 @@ help
 | `EPM_POLL_INTERVAL` | EPM polling interval in seconds | No (default: 120) |
 | `DEVICE_APPROVAL_ENABLED` | Enable SSO Cloud device approval polling | No (default: false) |
 | `DEVICE_APPROVAL_POLL_INTERVAL` | Device approval polling interval in seconds | No (default: 120) |
+| `WORKFLOW_APPROVAL_ENABLED` | Enable PAM workflow approver DMs | No (default: false) |
+| `WORKFLOW_APPROVAL_POLL_INTERVAL` | PAM workflow polling interval in seconds (minimum 10) | No (default: 120) |
+| `WORKFLOW_SERVICE_ACCOUNT_EMAIL` | Commander service account email (excluded from approver DMs); resolved with `whoami` if unset | No |
+| `WORKFLOW_PROACTIVE_INSTALL` | Try Graph proactive install for approvers who never messaged the bot | No (default: true) |
+| `WORKFLOW_TEAMS_APP_CATALOG_ID` | Teams app catalog ID (looked up from the bot ID if unset) | No |
 
 ### Configuration via KSM Record
 
@@ -614,6 +619,25 @@ When using Keeper Secrets Manager, the configuration is stored in a vault record
 | `pedm_polling_interval` | EPM polling interval in seconds |
 | `device_approval_enabled` | Device approval enabled (true/false) |
 | `device_approval_polling_interval` | Device approval polling interval in seconds |
+| `workflow_approval_enabled` | PAM workflow approvals enabled (true/false) |
+| `workflow_approval_polling_interval` | PAM workflow polling interval in seconds (minimum 10) |
+| `workflow_service_account_email` | Commander service account email |
+| `workflow_teams_app_catalog_id` | Teams app catalog ID (optional) |
+| `workflow_proactive_install` | Graph proactive install enabled (true/false) |
+
+### PAM Workflow Approvals
+
+Users raise KeeperPAM access requests **in the Keeper Vault**. When `workflow_approval_enabled` is true, the app polls Commander (`pam workflow pending`), reads each record's approvers (`pam workflow read`) and sends every approver a **direct message** with Approve / Deny buttons. The requester gets a DM with the outcome. Cards are never posted to a shared channel.
+
+Requirements:
+- Add `pam workflow pending`, `pam workflow read`, `pam workflow approve` and `pam workflow deny` to the Commander Service Mode allowlist.
+- The Commander service account must remain an approver on each PAM workflow (otherwise its requests do not appear). It is excluded from DMs.
+- Approvers and requesters must be reachable by DM. Either they have **messaged the bot once**, or the optional Graph permissions below are granted. Unreachable approvers are skipped (with a warning) and retried on each poll.
+- Only the approvers listed on the record's workflow can act, and never on their own request. Identity is taken from the Teams user, not from the card.
+- Keeper's audit log shows the service account as the approver. The app log records the real Teams approver.
+- Requests needing more than one approval: Teams contributes one approval; the rest happen in the Keeper Vault.
+
+Optional proactive install (reach approvers who never messaged the bot): grant the Graph application permissions `TeamsAppInstallation.ReadWriteForUser.All` and `AppCatalog.Read.All` (or set `workflow_teams_app_catalog_id`) with admin consent. If these are not granted, the app silently falls back to users who have messaged the bot.
 
 ---
 

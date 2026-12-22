@@ -1597,6 +1597,189 @@ class KeeperClient {
     }
   }
 
+  // ==================== PAM Workflow ====================
+
+  /**
+   * Normalize a raw `pam workflow pending` entry.
+   */
+  _normalizePamRequest(raw) {
+    return {
+      flowUid: raw.flow_uid || raw.flowUid || '',
+      requestedBy: (raw.requested_by || raw.requestedBy || '').trim(),
+      recordUid: raw.record_uid || raw.recordUid || '',
+      recordName: raw.record_name || raw.recordName || '',
+      reason: raw.reason || '',
+      ticket: raw.ticket || '',
+      duration: raw.duration || null,
+      startedOn: raw.started_on || null,
+      expiresOn: raw.expires_on || null,
+      escalated: !!raw.escalated,
+    };
+  }
+
+  /**
+   * Parse the text output of `pam workflow read <record_uid>`.
+   * Only individual `User:` approvers are supported; other approver lines are skipped.
+   */
+  _parsePamWorkflowRead(text) {
+    const out = {
+      approvers: [],
+      approvalsNeeded: 1,
+      mfaRequired: false,
+      accessDuration: null,
+      checkoutRequired: false,
+      timerStarts: null,
+    };
+    if (!text || typeof text !== 'string') return null;
+
+    const lines = text.split(/\r?\n/);
+    let inApprovers = false;
+    let sawAnything = false;
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      let m;
+      if (/^Approvers\s*\(\d+\)\s*:/i.test(line)) { inApprovers = true; sawAnything = true; continue; }
+      if (inApprovers) {
+        m = line.match(/^\d+\.\s*User:\s*(\S+@\S+)\s*$/i);
+        if (m) { out.approvers.push(m[1].toLowerCase()); continue; }
+        if (/^\d+\./.test(line)) {
+          log.warn('Skipping unsupported PAM workflow approver line', { line });
+          continue;
+        }
+        inApprovers = false;
+      }
+      if ((m = line.match(/^Approvals needed:\s*(\d+)/i))) { out.approvalsNeeded = parseInt(m[1], 10) || 1; sawAnything = true; }
+      else if ((m = line.match(/^MFA required:\s*(\w+)/i))) { out.mfaRequired = m[1].toLowerCase() === 'yes'; }
+      else if ((m = line.match(/^Access duration:\s*(.+)$/i))) { out.accessDuration = m[1].trim(); }
+      else if ((m = line.match(/^Check-in\/out required:\s*(\w+)/i))) { out.checkoutRequired = m[1].toLowerCase() === 'yes'; }
+      else if ((m = line.match(/^Timer starts:\s*(.+)$/i))) { out.timerStarts = m[1].trim(); }
+    }
+    if (!sawAnything) {
+      log.error('Could not parse pam workflow read output', { text: text.substring(0, 500) });
+      return null;
+    }
+    return out;
+  }
+
+  /** Commander text output may be in data or message, as a string or an array of lines. */
+  _resultText(result) {
+    for (const v of [result?.data, result?.message]) {
+      if (typeof v === 'string' && v.trim()) return v;
+      if (Array.isArray(v) && v.length) return v.map(String).join('\n');
+    }
+    return '';
+  }
+
+  /**
+   * Resolve the Commander service account email (config first, then `whoami`). Cached.
+   */
+  async getServiceAccountEmail() {
+    if (this._serviceAccountEmail !== undefined) return this._serviceAccountEmail;
+    const configured = getConfig().workflowApproval?.serviceAccountEmail;
+    if (configured) {
+      this._serviceAccountEmail = configured.toLowerCase();
+      return this._serviceAccountEmail;
+    }
+    try {
+      const result = await this._executeCommandAsync('whoami', 15);
+      const text = this._resultText(result);
+      const m = text.match(/User:\s*(\S+@\S+)/i);
+      if (m) {
+        this._serviceAccountEmail = m[1].toLowerCase();
+        return this._serviceAccountEmail;
+      }
+    } catch (e) {
+      log.debug('whoami failed', e.message);
+    }
+    log.warn('Could not determine Commander service account email; set workflow_approval service account email in config');
+    return null; // not cached, retry later
+  }
+
+  /**
+   * @returns {Promise<Array|null>} null on API failure, [] when nothing pending
+   */
+  async getPendingPamWorkflowRequests() {
+    try {
+      const result = await this._executeCommandAsync('pam workflow pending --format json', 30);
+      if (!result || result.status !== 'success') {
+        const msg = this._formatError(result?.message) || '';
+        if (result?.httpStatus === 401 || result?.httpStatus === 403 || /not.*allowed/i.test(msg)) {
+          log.error('pam workflow pending rejected by Commander (check Service Mode allowlist)', msg);
+        }
+        return null;
+      }
+      let data = result.data;
+      if (typeof data === 'string') {
+        try { data = JSON.parse(data); } catch { return null; }
+      }
+      const list = Array.isArray(data?.requests) ? data.requests : (Array.isArray(data) ? data : []);
+      return list.map((r) => this._normalizePamRequest(r)).filter((r) => r.flowUid);
+    } catch (error) {
+      log.error('Error getting PAM workflow requests', error.message);
+      return null;
+    }
+  }
+
+  /**
+   * Parsed `pam workflow read` for a record, cached 5 minutes. null on failure.
+   */
+  async getPamWorkflowConfig(recordUid) {
+    if (!recordUid) return null;
+    if (!this._pamWfCache) this._pamWfCache = new Map();
+    const cached = this._pamWfCache.get(recordUid);
+    if (cached && cached.expires > Date.now()) return cached.value;
+
+    try {
+      const result = await this._executeCommandAsync(`pam workflow read ${shellEscape(recordUid)}`, 30);
+      if (!result || result.status !== 'success') return null;
+      const text = this._resultText(result);
+      const parsed = this._parsePamWorkflowRead(text);
+      if (!parsed) return null;
+
+      const serviceEmail = await this.getServiceAccountEmail();
+      if (serviceEmail) parsed.approvers = parsed.approvers.filter((e) => e !== serviceEmail);
+      this._pamWfCache.set(recordUid, { value: parsed, expires: Date.now() + 5 * 60 * 1000 });
+      return parsed;
+    } catch (error) {
+      log.error('Error reading PAM workflow config', error.message);
+      return null;
+    }
+  }
+
+  _pamDecisionResult(result, verb) {
+    if (result?.status === 'success') return { success: true };
+    const errorMsg = this._formatError(result?.message) || '';
+    const combined = (errorMsg + ' ' + (result?.error || '')).toLowerCase();
+    if (/already|not pending|no pending|does not exist|not found|cannot be modified/.test(combined)) {
+      return { success: false, error: 'This request has already been approved or denied.', already_processed: true };
+    }
+    return { success: false, error: errorMsg || `Failed to ${verb} PAM workflow request` };
+  }
+
+  async approvePamWorkflowRequest(flowUid) {
+    try {
+      log.info('Approving PAM workflow request', { flowUid });
+      const result = await this._executeCommandAsync(`pam workflow approve ${shellEscape(flowUid)} --format json`, 30);
+      return this._pamDecisionResult(result, 'approve');
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  }
+
+  async denyPamWorkflowRequest(flowUid, reason = null) {
+    try {
+      log.info('Denying PAM workflow request', { flowUid });
+      let cmd = `pam workflow deny ${shellEscape(flowUid)}`;
+      if (reason) cmd += ` -r ${shellEscape(String(reason).replace(/[\r\n]+/g, ' ').substring(0, 500))}`;
+      cmd += ' --format json';
+      const result = await this._executeCommandAsync(cmd, 30);
+      return this._pamDecisionResult(result, 'deny');
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
+  }
+
   async getPendingDeviceApprovals() {
     try {
       const command = 'device-approve --reload --format=json';
@@ -2090,6 +2273,11 @@ try {
     getPendingPedmRequests: async () => [],
     approvePedmRequest: async () => ({ success: false, error: 'Client not initialized' }),
     denyPedmRequest: async () => ({ success: false, error: 'Client not initialized' }),
+    getPendingPamWorkflowRequests: async () => null,
+    getPamWorkflowConfig: async () => null,
+    getServiceAccountEmail: async () => null,
+    approvePamWorkflowRequest: async () => ({ success: false, error: 'Client not initialized' }),
+    denyPamWorkflowRequest: async () => ({ success: false, error: 'Client not initialized' }),
     getPendingDeviceApprovals: async () => [],
     approveDevice: async () => ({ success: false, error: 'Client not initialized' }),
     denyDevice: async () => ({ success: false, error: 'Client not initialized' }),
