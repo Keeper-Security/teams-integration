@@ -2,6 +2,15 @@
 
 All notable changes to the Keeper Security app for Microsoft Teams are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **OIDC support on Kubernetes.** When running in Docker or Kubernetes, `localhost` / `127.0.0.1` in the Keeper service URL is rewritten to the `commander` service name.
+
+### Security
+- The container now runs as a non-root user (`USER 1000:1000`).
+  **Upgrade note:** existing Docker volumes (e.g. `teams-app-data`) were created as root. Run `docker run --rm -v teams-app-data:/app/data alpine chown -R 1000:1000 /app/data` once before upgrading. On Kubernetes, set `fsGroup: 1000` for mounted volumes.
+
 ## [1.2.0] - 2026-06-29
 
 ### Added

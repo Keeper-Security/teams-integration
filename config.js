@@ -86,6 +86,30 @@ async function loadFromKsm() {
 }
 
 /**
+ * Detect Docker / Kubernetes runtime
+ */
+function isRunningInDocker() {
+  if (fs.existsSync('/.dockerenv')) return true;
+  try {
+    return fs.readFileSync('/proc/1/cgroup', 'utf8').includes('docker');
+  } catch (e) {
+    return false;
+  }
+}
+
+function isRunningInKubernetes() {
+  return Boolean(process.env.KUBERNETES_SERVICE_HOST) ||
+    fs.existsSync('/var/run/secrets/kubernetes.io/serviceaccount');
+}
+
+
+function fixServiceUrlForContainer(serviceUrl) {
+  if (!serviceUrl) return serviceUrl;
+  if (!(isRunningInDocker() || isRunningInKubernetes())) return serviceUrl;
+  return serviceUrl.replace(/localhost|127\.0\.0\.1/gi, 'commander');
+}
+
+/**
  * Build configuration object from KSM data and environment variables
  * KSM values take precedence over environment variables
  */
@@ -101,7 +125,7 @@ function buildConfig(ksmData = null) {
 
     // ==================== Keeper Configuration ====================
     keeper: {
-      serviceUrl: ksm.keeper?.serviceUrl || process.env.KEEPER_SERVICE_URL || 'http://localhost:8900/api/v2/',
+      serviceUrl: fixServiceUrlForContainer(ksm.keeper?.serviceUrl || process.env.KEEPER_SERVICE_URL || 'http://localhost:8900/api/v2/'),
       apiKey: ksm.keeper?.apiKey || process.env.KEEPER_API_KEY || null,
     },
 
