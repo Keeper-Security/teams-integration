@@ -22,7 +22,9 @@ RUN npm ci --only=production
 COPY . .
 
 # Create data directory for persistence (conversation references, etc.)
-RUN mkdir -p /app/data
+# and make it writable by the non-root runtime user (node, uid/gid 1000)
+RUN mkdir -p /app/data && \
+    chown -R 1000:1000 /app/data
 
 # Expose ports (3978 for app, 3979 for health check)
 EXPOSE 3978 3979
@@ -31,5 +33,6 @@ EXPOSE 3978 3979
 HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
   CMD curl -f http://localhost:3979/api/health || exit 1
 
-# Run the application
+# Run the application as a numeric non-root user
+USER 1000:1000
 CMD ["npm", "start"]
