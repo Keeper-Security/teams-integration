@@ -2,6 +2,17 @@
 
 All notable changes to the Keeper Security app for Microsoft Teams are documented in this file.
 
+## [1.3.1] - 2026-12-22
+
+### Changed
+
+- Updated the Keeper Secrets Manager SDK to 18.1.0, which adds federated (OIDC) authentication.
+- Depends on `botframework-connector` directly instead of the full `botbuilder` package, which the app did not use.
+
+### Security
+
+- Dropping `botbuilder` removes `htmlparser2` and `domutils` and their advisories from the image.
+
 ## [1.3.0] - 2026-12-22
 
 ### Added
@@ -59,6 +70,7 @@ All notable changes to the Keeper Security app for Microsoft Teams are documente
 
 - Initial release: Keeper Security bot for Microsoft Teams — request access to records and folders, share credentials securely with one-time links, SSO Cloud device approvals, and manage approval workflows directly from Teams.
 
+[1.3.1]: https://github.com/Keeper-Security/teams-integration/releases/tag/v1.3.1
 [1.3.0]: https://github.com/Keeper-Security/teams-integration/releases/tag/v1.3.0
 [1.2.0]: https://github.com/Keeper-Security/teams-integration/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Keeper-Security/teams-integration/releases/tag/v1.1.0
