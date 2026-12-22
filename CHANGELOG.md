@@ -2,14 +2,22 @@
 
 All notable changes to the Keeper Security app for Microsoft Teams are documented in this file.
 
-## [Unreleased]
+## [1.3.0] - 2026-12-22
 
 ### Added
 - **OIDC support on Kubernetes.** When running in Docker or Kubernetes, `localhost` / `127.0.0.1` in the Keeper service URL is rewritten to the `commander` service name.
 
 ### Security
 - The container now runs as a non-root user (`USER 1000:1000`).
-  **Upgrade note:** existing Docker volumes (e.g. `teams-app-data`) were created as root. Run `docker run --rm -v teams-app-data:/app/data alpine chown -R 1000:1000 /app/data` once before upgrading. On Kubernetes, set `fsGroup: 1000` for mounted volumes.
+  **Upgrade note:** data volumes created by earlier releases are owned by root. The `docker-compose.yml` in this release fixes their ownership automatically through a one-shot `teams-app-data-init` service; update your compose file before pulling the new image. With another setup, run `docker run --rm -v teams-app-data:/app/data --user 0 --entrypoint chown keeper/teams-app:latest -R 1000:1000 /app/data` once. On Kubernetes, set `fsGroup: 1000` for mounted volumes. If the data directory is not writable, the app now exits at startup with these instructions instead of running without saving its state.
+- Improved log handling: sensitive values are redacted from log output.
+- Approval IDs are generated with `crypto.randomBytes` instead of `Math.random()`.
+- Updated `axios` to 1.22.0, `@azure/identity` to 4.14.1 (`@azure/msal-node` 7.x) and `@microsoft/teams.apps` / `@microsoft/teams.common` to 2.3.0. Updated transitive `proxy-addr`, `body-parser`, `follow-redirects`, `qs` and `ws` to patched versions.
+- The release workflow pins its actions to commit SHAs and limits the `GITHUB_TOKEN` to read access.
+
+### Changed
+- The image is based on Node.js 24 (`node:24-slim`); Node.js 20 is end of life.
+- Updated the Keeper Secrets Manager SDK to 17.6.0.
 
 ## [1.2.0] - 2026-06-29
 
@@ -41,6 +49,7 @@ All notable changes to the Keeper Security app for Microsoft Teams are documente
 ### Added
 - Initial release: Keeper Security bot for Microsoft Teams — request access to records and folders, share credentials securely with one-time links, SSO Cloud device approvals, and manage approval workflows directly from Teams.
 
+[1.3.0]: https://github.com/Keeper-Security/teams-integration/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Keeper-Security/teams-integration/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Keeper-Security/teams-integration/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Keeper-Security/teams-integration/releases/tag/v1.0.0
