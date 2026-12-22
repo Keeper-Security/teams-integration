@@ -1,5 +1,5 @@
 # Keeper Teams App Dockerfile
-FROM node:20-slim
+FROM node:24-slim
 
 # Set working directory
 WORKDIR /app
@@ -16,7 +16,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY package*.json ./
 
 # Install dependencies (production only)
-RUN npm ci --only=production
+RUN npm ci --omit=dev && npm cache clean --force
 
 # Copy application code
 COPY . .

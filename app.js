@@ -78,7 +78,7 @@ app.on("message", async (context) => {
     const data = activity.value;
     const action = data.action;
     
-    log.debug('Card action in message', data);
+    log.debug('Card action in message', { action, fields: Object.keys(data) });
     
     if (action?.startsWith('approve_') || action?.startsWith('deny_')) {
       try {
@@ -234,7 +234,10 @@ app.on("invoke", async (context) => {
   const activity = context.activity;
   const invokeName = activity.name;
   
-  log.debug('Invoke activity', { name: invokeName, value: activity.value });
+  log.debug('Invoke activity', {
+    name: invokeName,
+    fields: activity.value && typeof activity.value === 'object' ? Object.keys(activity.value) : undefined,
+  });
   
   // Handle task/fetch (opening task module)
   if (invokeName === 'task/fetch') {

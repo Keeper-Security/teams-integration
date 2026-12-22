@@ -9,6 +9,7 @@ const keeperClient = require('../services/keeperClient');
 const { getChannelService, storeApprovalActivityId, createLogger } = require('../services');
 const cards = require('../cards');
 const { getConfig } = require('../config');
+const { randomId } = require('../services/ids');
 
 const log = createLogger('EpmPoller');
 
@@ -224,7 +225,7 @@ class EpmPoller {
     const request = parseEpmRequest(rawRequest);
     
     // Use approval_uid as the approvalId for activity tracking
-    const approvalId = 'epm_' + (request.approvalUid || Math.random().toString(36).substring(2, 10));
+    const approvalId = 'epm_' + (request.approvalUid || randomId());
     
     log.info('Posting EPM approval card', { approvalUid: request.approvalUid, approvalId });
     log.debug('Parsed EPM request', { approvalUid: request.approvalUid, username: request.username, agentUid: request.agentUid });

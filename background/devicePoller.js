@@ -9,6 +9,7 @@ const keeperClient = require('../services/keeperClient');
 const { getChannelService, storeApprovalActivityId, createLogger } = require('../services');
 const cards = require('../cards');
 const { getConfig } = require('../config');
+const { randomId } = require('../services/ids');
 
 const log = createLogger('DevicePoller');
 
@@ -141,7 +142,7 @@ class DevicePoller {
    * Generate a unique approval ID for tracking
    */
   generateApprovalId() {
-    return 'dev_' + Math.random().toString(36).substring(2, 10);
+    return 'dev_' + randomId();
   }
 
   /**

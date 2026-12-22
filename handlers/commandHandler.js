@@ -15,6 +15,7 @@ const graphService = require('../services/graphService');
 const cards = require('../cards');
 const config = require('../config');
 const { isUid, looksLikeInvalidUid, isPamRecordError } = require('../utils/helpers');
+const { randomId } = require('../services/ids');
 
 const log = createLogger('CommandHandler');
 
@@ -23,7 +24,7 @@ const log = createLogger('CommandHandler');
  * @returns {string} - Short unique ID
  */
 function generateApprovalId() {
-  return Math.random().toString(36).substring(2, 10);
+  return randomId();
 }
 
 /**

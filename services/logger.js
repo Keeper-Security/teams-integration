@@ -29,17 +29,22 @@ function sanitizeLogString(value) {
 }
 
 
-function sanitizeMeta(meta) {
+// Keys whose values are never written to logs, at any depth.
+const SENSITIVE_KEY = /pass(word)?|secret|token|api[-_]?key|private[-_]?key|credential|authorization|cookie/i;
+const MAX_DEPTH = 6;
+
+function sanitizeMeta(meta, depth = 0) {
   if (meta === null || meta === undefined) return meta;
   if (typeof meta === 'string') return sanitizeLogString(meta);
-  if (typeof meta === 'object') {
-    const sanitized = {};
-    for (const [k, v] of Object.entries(meta)) {
-      sanitized[k] = typeof v === 'string' ? sanitizeLogString(v) : v;
-    }
-    return sanitized;
+  if (typeof meta !== 'object') return meta;
+  if (meta instanceof Error) return { message: sanitizeLogString(meta.message) };
+  if (depth >= MAX_DEPTH) return '[Object]';
+  if (Array.isArray(meta)) return meta.map((v) => sanitizeMeta(v, depth + 1));
+  const sanitized = {};
+  for (const [k, v] of Object.entries(meta)) {
+    sanitized[k] = SENSITIVE_KEY.test(k) ? '[REDACTED]' : sanitizeMeta(v, depth + 1);
   }
-  return meta;
+  return sanitized;
 }
 
 /**
